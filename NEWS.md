@@ -36,6 +36,20 @@ Changes from user testing feedback.
   are highlighted, and rows are more compact. The Help panels explain that the
   Search box looks in every column, ignoring case.
 * Plots show a spinner while they are drawn.
+* BreedTools, Validate Pedigree and Find Parentage: the run stops when the
+  Ploidy does not match the dosages of a genotype table, and the message gives
+  the ploidy the file looks like. A dosage is the number of copies of allele B,
+  so no dosage may be above the Ploidy (tetraploid dosages run with Ploidy 2)
+  and the highest dosage must reach it (tetraploid dosages run with Ploidy 6).
+  In BreedTools, the reference genotypes must reach the Ploidy and the
+  validation genotypes must not go above it. SNMF checks the dosages of a
+  `.geno` file the same way; VCF and `.ped` files were already checked. A wrong
+  Ploidy used to run without a message, and in BreedTools it even gave the same
+  estimates, because the line frequencies and the sample dosages are both
+  divided by it. Negative dosages (e.g. a `-9` missing code) and an empty or
+  decimal Ploidy also stop the run with a message.
+* BreedTools: a run that stops no longer leaves the previous results in the
+  Results Table and the Ancestry Plot.
 * Spaces at the start or end of a cell of an uploaded table are removed, so an
   id typed as `"A1 "` is the same individual as `"A1"`. A trailing space used
   to hide conflicting trios and duplicates in the Pedigree Cleaner.

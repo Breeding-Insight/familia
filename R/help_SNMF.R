@@ -93,7 +93,8 @@ help_content_SNMF <- function(collapse_fn = NULL, id_prefix = "") {
          <code>.geno</code> format."
       )),
       shiny::tags$li(shiny::HTML(
-        "<strong>Set Ploidy</strong> - enter the ploidy of the species (e.g., 2 for diploid)."
+        "<strong>Set Ploidy</strong> - enter the ploidy of the species (e.g., 2 for diploid). It must match
+         the file (the calls of a VCF, the dosages of a <code>.geno</code>); otherwise the run stops."
       )),
       shiny::tags$li(shiny::HTML(
         "<strong>Set K range</strong> - define the minimum and maximum number of ancestry clusters to test."

@@ -269,7 +269,9 @@ help_content_find_parentage <- function(collapse_fn = NULL, id_prefix = "") {
           where balanced gametes are undefined, automatically switches to a
           homozygosity-only check that flags a marker only when the progeny is
           homozygous and a candidate parent is the opposite homozygote (reduced power).
-          Default: 2.",
+          The run stops when the Ploidy does not match the genotypes: a dosage above
+          it (e.g. a 4 with Ploidy 2), or no dosage reaching it (only 0 to 4 with
+          Ploidy 6). Default: 2.",
           style = "margin-bottom: 0;"
         )
       )

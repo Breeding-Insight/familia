@@ -85,7 +85,7 @@ mod_validate_ped_ui <- function(id) {
                     <li>Upload a genotypes file, either as a table (.txt tab-separated or .csv) with an <code>id</code> column followed by marker columns coded as allele-B dosage (0, 1, ..., ploidy; e.g. 0, 1, 2 for diploid), as a VCF (<code>.vcf</code> / <code>.vcf.gz</code>), whose <code>GT</code> calls are converted to dosages using the selected ploidy, or as a PLINK <code>.ped</code> file (diploid only, no <code>.map</code> needed).</li>
                     <li>Optionally upload a founders file (one id per line, no header). Individuals with both parents <code>0</code> that are listed in it are reported as Founders instead of Missing Parents.</li>
                     <li>The <strong>Data Overview</strong> tab opens when a file is uploaded and counts the trios, the genotyped individuals and the markers.</li>
-                    <li>Set the <strong>Ploidy</strong> (2 = diploid, 4 = tetraploid, ...) to match your data. Odd ploidy such as triploid uses a homozygosity-only check.</li>
+                    <li>Set the <strong>Ploidy</strong> (2 = diploid, 4 = tetraploid, ...) to match your data. Odd ploidy such as triploid uses a homozygosity-only check. The run stops when the Ploidy does not match the dosages of the genotypes.</li>
                     <li>Set error thresholds and minimum markers, then click <strong>Run Validation</strong>.</li>
                     <li>Results are split into:</li>
                     <ul>

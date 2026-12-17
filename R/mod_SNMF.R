@@ -262,12 +262,16 @@ mod_SNMF_server <- function(input, output, session, parent_session) {
       lines   <- readLines(input$snmf_file$datapath, warn = FALSE)
       lines   <- lines[nzchar(lines)]
       n_calls <- sum(nchar(lines))
+      # dosages written in the file (one digit per call, 9 = missing), checked
+      # against the Ploidy at the run
+      doses   <- (0:8)[vapply(as.character(0:8), function(d) any(grepl(d, lines, fixed = TRUE)), logical(1))]
       list(
         geno    = NULL,
         samples = if (length(lines) > 0) nchar(lines[1]) else 0L,
         markers = length(lines),
         ploidy  = NA,
-        missing = if (n_calls > 0) sum(nchar(lines) - nchar(gsub("9", "", lines, fixed = TRUE))) / n_calls else NA_real_
+        missing = if (n_calls > 0) sum(nchar(lines) - nchar(gsub("9", "", lines, fixed = TRUE))) / n_calls else NA_real_,
+        range   = if (length(doses) > 0) as.numeric(range(doses)) else c(Inf, -Inf)
       )
     } else {
       geno <- read_genotype_upload(input$snmf_file, ploidy = NULL)
@@ -666,6 +670,15 @@ mod_SNMF_server <- function(input, output, session, parent_session) {
     uploaded_path <- input$snmf_file$datapath
     
     if (grepl("\\.geno$", ext_lower)) {
+      # A .geno carries no ploidy: its dosages (0 to the ploidy, 9 = missing)
+      #   must fit the Ploidy, as the dosage tables of the other tabs (utils.R)
+      geno_fit <- tryCatch(check_dosage_ploidy(snmf_input()$range, ploidy), error = function(e) e)
+      if (inherits(geno_fit, "error")) {
+        show_error("Ploidy does not match the genotypes", geno_fit$message)
+        shinyWidgets::updateProgressBar(session = session, id = "pb_snmf", value = 0, title = " ")
+        set_status(paste0("ERROR: ", geno_fit$message, "\n"))
+        return()
+      }
       copy_file_if_needed(uploaded_path, geno_path, overwrite = TRUE)
     } else if (grepl("\\.vcf\\.gz$|\\.vcf$|\\.gz$", ext_lower)) {
       shinyWidgets::updateProgressBar(session = session, id = "pb_snmf", value = 15, title = "Converting VCF \u2192 GENO")

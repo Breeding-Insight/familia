@@ -299,6 +299,31 @@ test_that("Fill in pedigree without a founders file warns that the founders are 
   })
 })
 
+test_that("the Ploidy must match the dosages of a genotype table", {
+  geno    <- upload_example("example_genotypes.txt")
+  parents <- upload_example("example_parents.txt")
+  progeny <- upload_example("example_progeny.txt")
+  tetra   <- upload_text(c("id\tm1\tm2", "C01\t0\t4", "M1\t2\t1"), "genotypes.txt")
+  shiny::testServer(mod_find_parentage_server, args = parentage_args, {
+    log <- record_session(session)
+    session$setInputs(!!!parentage_defaults, genotypes_file = geno, parents_file = parents, progeny_file = progeny)
+
+    session$setInputs(ploidy = 4, run_parentage = 1)   # diploid dosages
+    expect_null(parentage_results())
+    expect_identical(last_progress(log)[c("status", "title")], list(
+      status = "danger",
+      title  = paste("Failed: The genotypes look diploid (ploidy 2): their highest dosage is 2,",
+                     "but Ploidy is set to 4. Set Ploidy to 2 and run again.")))
+    expect_identical(button_state(log, "download_parentage_all"), "disabled")
+
+    session$setInputs(genotypes_file = tetra, ploidy = 2, run_parentage = 2)   # a dosage of 4
+    expect_null(parentage_results())
+    expect_identical(last_progress(log)$title, paste(
+      "Failed: The genotypes look tetraploid (ploidy 4): their dosages go up to 4, but Ploidy is set to 2.",
+      "Set Ploidy to 4 and run again."))
+  })
+})
+
 test_that("a run that cannot be done names the reason in the Status box", {
   geno     <- upload_example("example_genotypes.txt")
   plink    <- upload_example("example_genotypes.ped")

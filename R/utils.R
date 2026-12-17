@@ -88,19 +88,84 @@ read_genotype_upload <- function(file_input, ploidy, id_name = "id",
 
 #' Check an uploaded genotype file against the selected Ploidy
 #'
-#' For files read with read_genotype_upload(ploidy = NULL): a PLINK .ped needs
-#' Ploidy 2, and a VCF must match the ploidy of its genotype calls.
+#' For files read with read_genotype_upload(ploidy = NULL). Ploidy must be a
+#' whole number; a PLINK .ped needs Ploidy 2; a VCF must match the ploidy of
+#' its genotype calls; and a dosage table, which carries no ploidy of its own,
+#' must have dosages that fit it (check_dosage_ploidy()).
 #'
 #' @param geno Result of read_genotype_upload().
 #' @param file_input The Shiny fileInput value it was read from.
 #' @param ploidy Ploidy selected in the app.
+#' @param what Name of the file in the messages, e.g. "reference genotypes".
+#' @param reach Whether the highest dosage of a dosage table must reach the
+#'   Ploidy. FALSE for a file coded like another one, e.g. a few validation
+#'   samples coded like the reference panel.
 #' @noRd
-check_upload_ploidy <- function(geno, file_input, ploidy) {
+check_upload_ploidy <- function(geno, file_input, ploidy, what = "genotypes", reach = TRUE) {
+  ploidy <- check_ploidy_value(ploidy)
   format <- genotype_upload_format(file_input)
-  if (format == "ped" && as.integer(ploidy) != 2) {
+  if (format == "ped" && ploidy != 2L) {
     stop("PLINK .ped files are diploid; set Ploidy to 2.", call. = FALSE)
   }
-  if (format == "vcf") check_vcf_ploidy(attr(geno, "ploidy"), ploidy)
+  if (format == "vcf")  check_vcf_ploidy(attr(geno, "ploidy"), ploidy)
+  if (format == "text") check_dosage_ploidy(dosage_range(geno), ploidy, what = what, reach = reach)
+  invisible(TRUE)
+}
+
+#' Stop unless Ploidy is a whole number of at least 1
+#' @return The ploidy as an integer.
+#' @noRd
+check_ploidy_value <- function(ploidy) {
+  p <- suppressWarnings(as.numeric(ploidy))
+  if (length(p) != 1 || !is.finite(p) || p < 1 || p != round(p)) {
+    stop("Ploidy must be a whole number (2 = diploid, 4 = tetraploid, ...).", call. = FALSE)
+  }
+  as.integer(p)
+}
+
+#' Lowest and highest dosage of a genotype table
+#'
+#' @param geno An ID column (id in any case, otherwise the first column) and
+#'   marker columns. Text that is not a number counts as a missing call.
+#' @return c(lowest, highest), or c(Inf, -Inf) when there is no call.
+#' @noRd
+dosage_range <- function(geno) {
+  hit   <- which(tolower(names(geno)) == "id")
+  id    <- if (length(hit) > 0) hit[1] else 1L
+  calls <- lapply(as.list(geno)[-id], function(x) suppressWarnings(as.numeric(x)))
+  suppressWarnings(c(min(vapply(calls, min, numeric(1), na.rm = TRUE)),
+                     max(vapply(calls, max, numeric(1), na.rm = TRUE))))
+}
+
+#' Stop when the dosages of a genotype file do not fit the selected Ploidy
+#'
+#' A dosage is the number of copies of allele B, so it goes from 0 to the
+#' ploidy: no dosage may be below 0 or above the Ploidy (a Ploidy set too low),
+#' and the highest dosage (allele-B homozygotes) must reach it (a Ploidy set
+#' too high: a tetraploid file run with Ploidy 6 has no dosage of 5 or 6).
+#' Expected (non-integer) dosages are rounded for the last check.
+#'
+#' @param dose_range Result of dosage_range().
+#' @param ploidy Ploidy selected in the app.
+#' @param what Name of the file in the messages.
+#' @param reach Whether the highest dosage must reach the Ploidy.
+#' @noRd
+check_dosage_ploidy <- function(dose_range, ploidy, what = "genotypes", reach = TRUE) {
+  ploidy <- check_ploidy_value(ploidy)
+  lo     <- dose_range[1]
+  hi     <- dose_range[2]
+  if (is.finite(lo) && lo < 0) {
+    stop("The ", what, " have dosages below 0 (lowest ", format(lo), "). Dosages go from 0 to the ",
+         "ploidy; code missing calls as NA.", call. = FALSE)
+  }
+  if (is.finite(hi) && hi > ploidy) {
+    stop("The ", what, " look ", ploidy_label(ceiling(hi)), ": their dosages go up to ", format(hi),
+         ", but Ploidy is set to ", ploidy, ". Set Ploidy to ", ceiling(hi), " and run again.", call. = FALSE)
+  }
+  if (reach && is.finite(hi) && round(hi) >= 1 && round(hi) < ploidy) {
+    stop("The ", what, " look ", ploidy_label(round(hi)), ": their highest dosage is ", format(hi),
+         ", but Ploidy is set to ", ploidy, ". Set Ploidy to ", round(hi), " and run again.", call. = FALSE)
+  }
   invisible(TRUE)
 }
 

@@ -100,7 +100,7 @@ A typical breeding program asks these questions in sequence:
 Familia works best when the following conditions hold:
 
 - **Genotypes are allele-B dosages** (the number of copies of the counted allele, 0 to the ploidy) or a VCF / PLINK file, which the app converts. Dosage quality drives everything: a poor dosage call looks exactly like a Mendelian error.
-- **Ploidy is correct.** The Mendelian rules depend on the gametes each parent can produce (ploidy / 2 alleles), so a wrong ploidy produces many false failures. Even ploidies use a polysomic gamete-range test (it assumes autopolyploid inheritance, so it is conservative for allopolyploids). Odd ploidies (e.g. triploid) fall back to an opposite-homozygote test on homozygous markers only, which has less power.
+- **Ploidy is correct.** The Mendelian rules depend on the gametes each parent can produce (ploidy / 2 alleles), so a wrong ploidy produces many false failures. Even ploidies use a polysomic gamete-range test (it assumes autopolyploid inheritance, so it is conservative for allopolyploids). Odd ploidies (e.g. triploid) fall back to an opposite-homozygote test on homozygous markers only, which has less power. Every tab with a **Ploidy** input stops the run when it does not match the genotypes: for a VCF, the number of alleles in each call; for a dosage table, no dosage above the Ploidy (tetraploid dosages run with Ploidy 2) and some dosage reaching it (tetraploid dosages run with Ploidy 6 never reach 6).
 - **Enough informative markers.** Trio tests with few markers cannot separate a wrong parent from noise (see *Min Markers*). Hundreds of markers per individual are recommended.
 - **Parents and offspring are genotyped.** Find Parentage can only find parents that are in the candidate (parents) file and in the genotype file.
 - **Offspring come from normal sexual reproduction.** Selfed, inbred, doubled-haploid or clonal material can break the assumptions of the trio test (see [Tips](#tips)).
@@ -230,7 +230,7 @@ reference[1:4, 1:7]
 There are two kinds of missing information, coded differently:
 
 - **Unknown parent** (pedigree): `0`. In a *Fill in pedigree* progeny file, `NA` or an empty cell also work.
-- **Missing genotype call**: `NA` in a dosage table. VCF calls with a `.` (e.g. `./.`) and `.ped` alleles coded `0` are converted to `NA`.
+- **Missing genotype call**: `NA` in a dosage table (a code such as `-9` stops the run, since dosages go from 0 to the ploidy). VCF calls with a `.` (e.g. `./.`) and `.ped` alleles coded `0` are converted to `NA`.
 
 Missing calls never count as errors. Each test only uses the markers where every individual it compares has a call:
 
@@ -284,7 +284,7 @@ Validate Pedigree tests each recorded trio (offspring, male parent, female paren
     - **Trio Error Threshold** (default 5%): maximum percentage of testable markers with a Mendelian error for a trio to *pass*. Lower values are stricter; with noisy dosage calls a higher value avoids failing correct trios.
     - **Single Parent Error Threshold** (default 2%): when a trio fails, each parent is tested alone on homozygous markers (see the box below). A parent above this value is the likely faulty one.
     - **Min Markers** (default 10): minimum number of testable markers to judge a trio. Trios below it are *Low Markers*, so no conclusion is drawn from too little data.
-    - **Ploidy** (2 to 20): ploidy of the dosages.
+    - **Ploidy** (2 to 20): ploidy of the dosages. The run stops when it does not match them: a dosage above the Ploidy (for example a 4 with Ploidy 2), or no dosage reaching it (only 0 to 2 with Ploidy 4).
 3. Click **Run Validation**.
 
 ![Validate Pedigree tab with the pedigree, genotype and founders files uploaded, the parameter inputs and the Data Overview tab.](images/05_validate_inputs.png)
@@ -414,7 +414,7 @@ Only the single-parent methods rely on homozygous markers. Prefer *Best pair* wh
 3. Set the remaining parameters:
     - **Error Threshold (%)** (default 5): the best candidate is always reported, but above this error its status is `high_error` instead of `pass`.
     - **Min Markers** (default 10): with fewer markers tested, the status is `low_markers`.
-    - **Ploidy** (2 to 20).
+    - **Ploidy** (2 to 20); the run stops when it does not match the dosages, as in Validate Pedigree.
     - **Top N matches** (default 1): number of best candidates reported per offspring (see [Top N and ties](#top-n-and-ties)).
     - **Show ties** (default on): with *Best pair* and Top N = 1, tied best pairs are added as extra columns.
     - **Allow parent selfing** (default off): when off, pairs with the same male and female parent are excluded (*Best pair* only).
@@ -487,7 +487,7 @@ BreedTools estimates the proportion of each reference line or breed in each samp
 
 1. Upload the reference genotypes, the Reference IDs file and the validation genotypes (the samples to assign).
 2. Set:
-    - **Ploidy**: 4 for the example files.
+    - **Ploidy**: 4 for the example files. It must match the dosages: the run stops when a dosage is above the Ploidy, or when the highest dosage of the reference genotypes does not reach it (validation dosages only must not go above it). With the example files, Ploidy 2, 6 or 8 stops the run.
     - **Assignment threshold (%)** (default 50): a sample is assigned to its highest line only if that proportion reaches the threshold; otherwise it is *Undetermined*. With 0 every sample is assigned. Changing it updates the table and plot without rerunning.
 3. Click **Run Estimation**.
 
@@ -519,7 +519,7 @@ SNMF estimates ancestry proportions without a reference panel, using sparse non-
 
 1. Upload a `.vcf`, `.vcf.gz` or LEA `.geno` file.
 2. Set:
-    - **Ploidy**: must match the VCF, otherwise the run stops (4 for the example file).
+    - **Ploidy**: must match the VCF, or the dosages of a `.geno` file; otherwise the run stops (4 for the example file).
     - **K min / K max** (defaults 1 and 10): the range of ancestral populations to try.
     - **Repetitions** (default 5): independent runs per K; more repetitions give more stable results.
     - **Alpha**, **Iterations**, **Tolerance**, **Percentage**, **CPU** and **Seed** are the `LEA::snmf()` settings (regularization, maximum iterations, convergence tolerance, share of genotypes masked to compute the cross-entropy, cores, random seed); the defaults suit most data sets.

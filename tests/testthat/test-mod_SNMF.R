@@ -240,6 +240,33 @@ test_that("a .geno upload is run as it is", {
   })
 })
 
+test_that("a .geno whose dosages do not fit the Ploidy is not run", {
+  skip_if_not_installed("LEA")   # Run SNMF stops first without LEA; nothing is run with LEA either
+  vcf       <- upload_example("example_snmf.vcf")
+  geno_path <- withr::local_tempfile(fileext = ".geno")
+  write_geno_upload(vcf, geno_path, ploidy = 4)
+  geno      <- as_upload(geno_path, "example_snmf.geno")
+  diploid   <- utils::modifyList(snmf_quick, list(snmf_ploidy = 2))
+  shiny::testServer(mod_SNMF_server, {
+    log <- record_session(session)
+    session$setInputs(!!!diploid, snmf_file = geno)
+    session$setInputs(snmf_run = 1)
+    msg <- paste("The genotypes look tetraploid (ploidy 4): their dosages go up to 4, but Ploidy is set to 2.",
+                 "Set Ploidy to 4 and run again.")
+    expect_length(log$modals, 1)
+    expect_match(log$modals[1], "Ploidy does not match the genotypes", fixed = TRUE)
+    expect_match(log$modals[1], msg, fixed = TRUE)
+    expect_identical(output$snmf_status, paste0("ERROR: ", msg))
+    expect_null(state$project)
+    expect_null(state$geno_path)
+
+    session$setInputs(snmf_ploidy = 6, snmf_run = 2)
+    expect_match(log$modals[2], paste("The genotypes look tetraploid (ploidy 4): their highest dosage is 4,",
+                                      "but Ploidy is set to 6. Set Ploidy to 4 and run again."), fixed = TRUE)
+    expect_null(state$project)
+  })
+})
+
 test_that("Help opens the SNMF help and the example link gives the tetraploid example VCF", {
   shiny::testServer(mod_SNMF_server, {
     log <- record_session(session)

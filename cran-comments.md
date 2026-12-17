@@ -30,6 +30,9 @@ human.
 * Tables have a filter box under each column and highlight matches.
 * Plots show a spinner while they are drawn.
 * Spaces at the start or end of a cell of an uploaded table are removed.
+* The run stops when the Ploidy does not match the dosages of an uploaded
+  genotype table (BreedTools, Validate Pedigree, Find Parentage) or `.geno`
+  file (SNMF).
 * BreedTools: the Reference IDs file can be a .csv, and IDs that are not in the
   reference genotypes give a clear message.
 * SNMF: a banner explains how to install 'LEA' when it is missing.

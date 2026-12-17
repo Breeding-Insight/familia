@@ -114,6 +114,66 @@ test_that("the estimated proportions, predicted lines and R2 are exact for known
   })
 })
 
+test_that("the Ploidy must match the dosages: the same files run only at their own ploidy", {
+  ref  <- upload_text(geno_lines(bt_reference), "reference.txt")
+  val  <- upload_text(geno_lines(bt_validation), "validation.txt")
+  ids  <- upload_text(bt_ids, "ids.txt")
+  high <- upload_text(geno_lines(rbind(bt_validation, VZ = c(5, 0, 4, 0, 0, 0))), "validation.txt")
+  neg  <- upload_text(geno_lines(rbind(bt_validation, VN = c(-9, 0, 4, 0, 0, 0))), "validation.txt")
+  low  <- upload_text(geno_lines(matrix(c(2, 2, 2, 1, 1, 0), nrow = 1,
+                                        dimnames = list("VQ", paste0("m", 1:6)))), "validation.txt")
+  shiny::testServer(mod_polybreedtools_server, {
+    log <- record_session(session)
+    session$setInputs(!!!bt_inputs, reference_file = ref, ref_ids_file = ids, validation_file = val)
+
+    # tetraploid files: Ploidy 2 is too low, 6 and 8 too high
+    session$setInputs(ploidy = 2, run = 1)
+    expect_identical(output$status, paste(
+      "Error during estimation: The reference genotypes look tetraploid (ploidy 4): their dosages go up to 4,",
+      "but Ploidy is set to 2. Set Ploidy to 4 and run again."))
+    expect_null(poly_items$prediction)
+    expect_identical(button_state(log, "download_poly_all"), "disabled")
+    for (p in c(6, 8)) {
+      session$setInputs(ploidy = p, run = p)
+      expect_identical(output$status, paste0(
+        "Error during estimation: The reference genotypes look tetraploid (ploidy 4): their highest dosage is 4, ",
+        "but Ploidy is set to ", p, ". Set Ploidy to 4 and run again."))
+      expect_null(poly_items$prediction)
+    }
+    session$setInputs(ploidy = 4, run = 10)
+    expect_identical(output$status, "Estimation complete. File ready for download.")
+    expect_identical(plain(poly_items$pred_results), bt_expected)
+
+    # a run that stops does not leave the previous results on screen
+    session$setInputs(ploidy = 2, run = 11)
+    expect_null(poly_items$prediction)
+    expect_null(poly_items$pred_results)
+    expect_error(output$preview, class = "shiny.silent.error")
+    expect_identical(button_state(log, "download_poly_all"), "disabled")
+
+    # validation dosages must not go above the Ploidy or below 0, but need not reach it
+    session$setInputs(ploidy = 4, validation_file = high, run = 12)
+    expect_identical(output$status, paste(
+      "Error during estimation: The validation genotypes look pentaploid (ploidy 5): their dosages go up to 5,",
+      "but Ploidy is set to 4. Set Ploidy to 5 and run again."))
+    session$setInputs(validation_file = neg, run = 13)
+    expect_identical(output$status, paste(
+      "Error during estimation: The validation genotypes have dosages below 0 (lowest -9).",
+      "Dosages go from 0 to the ploidy; code missing calls as NA."))
+    session$setInputs(validation_file = low, run = 14)
+    expect_identical(output$status, "Estimation complete. File ready for download.")
+    expect_identical(poly_items$pred_results$ID, "VQ")
+
+    # an empty or decimal Ploidy box
+    bad <- list(NA, 2.5)
+    for (i in seq_along(bad)) {
+      session$setInputs(ploidy = bad[[i]], run = 20 + i)
+      expect_identical(output$status,
+                       "Error during estimation: Ploidy must be a whole number (2 = diploid, 4 = tetraploid, ...).")
+    }
+  })
+})
+
 test_that("the assignment threshold applies at once, without running again", {
   ref <- upload_text(geno_lines(bt_reference), "reference.txt")
   val <- upload_text(geno_lines(bt_validation), "validation.txt")

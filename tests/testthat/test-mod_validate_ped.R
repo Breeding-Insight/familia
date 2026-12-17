@@ -320,6 +320,41 @@ test_that("VCF and .ped genotypes give the same validation, and a wrong Ploidy s
   })
 })
 
+test_that("the Ploidy must match the dosages of a genotype table", {
+  ped   <- upload_example("example_pedigree_cleaned.txt")
+  geno  <- upload_example("example_genotypes.txt")
+  tetra <- upload_text(c("id\tm1\tm2", "C01\t0\t4", "M1\t2\t1"), "genotypes.txt")
+  shiny::testServer(mod_validate_ped_server, args = validate_args, {
+    log <- record_session(session)
+    session$setInputs(!!!validate_defaults, pedigree_file = ped, genotypes_file = geno)
+
+    # diploid dosages (0 to 2): Ploidy 4 and 6 are too high
+    for (p in c(4, 6)) {
+      session$setInputs(ploidy = p, run_validate = p)
+      expect_null(validate_results())
+      expect_identical(last_progress(log)[c("status", "title")], list(
+        status = "danger",
+        title  = paste0("Failed: The genotypes look diploid (ploidy 2): their highest dosage is 2, ",
+                        "but Ploidy is set to ", p, ". Set Ploidy to 2 and run again.")))
+    }
+    expect_identical(button_state(log, "download_validate_all"), "disabled")
+
+    # a dosage of 4: Ploidy 2 is too low
+    session$setInputs(genotypes_file = tetra, ploidy = 2, run_validate = 7)
+    expect_identical(last_progress(log)$title, paste(
+      "Failed: The genotypes look tetraploid (ploidy 4): their dosages go up to 4, but Ploidy is set to 2.",
+      "Set Ploidy to 4 and run again."))
+
+    session$setInputs(genotypes_file = geno, ploidy = NA, run_validate = 8)
+    expect_identical(last_progress(log)$title,
+                     "Failed: Ploidy must be a whole number (2 = diploid, 4 = tetraploid, ...).")
+
+    session$setInputs(ploidy = 2, run_validate = 9)   # the ploidy of the file
+    expect_false(is.null(validate_results()))
+    expect_identical(last_progress(log)$status, "success")
+  })
+})
+
 test_that("a threshold out of range stops the run with BIGpopA's message", {
   ped  <- upload_example("example_pedigree_cleaned.txt")
   geno <- upload_example("example_genotypes.txt")

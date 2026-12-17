@@ -133,7 +133,9 @@ help_content_polybreedtools <- function(collapse_fn = NULL, id_prefix = "") {
   (.map)</strong> input appears for a validation <code>.ped</code>)."
       )),
       shiny::tags$li(shiny::HTML(
-        "<strong>Set Ploidy</strong> - enter the ploidy level of the species (e.g., 2 for diploid, 4 for tetraploid)."
+        "<strong>Set Ploidy</strong> - enter the ploidy level of the species (e.g., 2 for diploid, 4 for tetraploid).
+         It must match the dosages (0 to the ploidy): the run stops when a dosage is above the Ploidy,
+         or when the highest dosage of the reference genotypes does not reach it."
       )),
       shiny::tags$li(shiny::HTML(
         "<strong>Set Assignment threshold (%)</strong> - each sample is assigned to the line with its

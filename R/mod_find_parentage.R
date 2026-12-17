@@ -103,7 +103,7 @@ mod_find_parentage_ui <- function(id) {
                     <li>Upload a progeny file with an <code>id</code> column, or a pedigree file with <code>id</code>, <code>male_parent</code> and <code>female_parent</code> columns (for example the validated pedigree from Validate Pedigree).</li>
                     <li>For <strong>Fill in pedigree</strong>, optionally upload a founders file (one id per line). Founders are skipped; without it, every individual with both parents unknown, founders included, gets a full parent search.</li>
                     <li>The <strong>Data Overview</strong> tab opens when a file is uploaded and counts the candidate parents, the progeny and the markers.</li>
-                    <li>Set the <strong>Ploidy</strong> (2 = diploid, 4 = tetraploid, ...) to match your data. Odd ploidy such as triploid uses a homozygosity-only check.</li>
+                    <li>Set the <strong>Ploidy</strong> (2 = diploid, 4 = tetraploid, ...) to match your data. Odd ploidy such as triploid uses a homozygosity-only check. The run stops when the Ploidy does not match the dosages of the genotypes.</li>
                     <li>Select a method and set parameters, then click <strong>Run Parentage Assignment</strong>.</li>
                     <li>Results are split into:</li>
                     <ul>

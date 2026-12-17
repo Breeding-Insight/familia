@@ -76,6 +76,7 @@ mod_polybreedtools_ui <- function(id) {
                       <li><strong>Assignment threshold (%):</strong> A sample is assigned to its highest-proportion line only if that proportion meets the threshold; otherwise it is labelled <code>Undetermined</code>. The default is 50. Use 0 to always assign the highest line. Changes apply immediately without re-running.</li>
                       <li><strong>Reference IDs:</strong> A tab-separated (.txt) or comma-separated (.csv) file with one column per population: the header is the population name and the column lists its reference sample IDs, which must match the IDs in the reference genotypes. Header example: <code>Group1</code>, <code>Group2</code>.</li>
                       <li><strong>Validation Genotypes:</strong> Same formats as the reference genotype file. Reference and validation files do not need to be the same format, but marker names must match. The exception is <code>.ped</code>: if either file is a <code>.ped</code>, both must be <code>.ped</code> files, each uploaded with its <code>.map</code>. Markers are matched by the names in the <code>.map</code> files, so their order does not need to match.</li>
+                      <li><strong>Ploidy:</strong> must match the coding of the genotypes, whose dosages go from 0 to the ploidy. The run stops when a dosage is above the Ploidy, or when the highest dosage of the reference genotypes does not reach it.</li>
                     </ul>
                     <li><strong>Data Overview:</strong> opens when a file is uploaded and counts the reference lines and samples, the samples to assign and the shared markers.</li>
                     <li><strong>Results Table:</strong> the estimated percentage of each line, the <code>Predicted line</code> and <code>R2</code>. R2 is how well the estimated mix of lines explains the sample (squared correlation between its dosages divided by the ploidy and the line frequencies weighted by its proportions). It is usually well below 1, so compare it between samples: a much lower R2 than the rest suggests a line missing from the reference panel or poor-quality genotypes.</li>
@@ -401,6 +402,15 @@ mod_polybreedtools_server <- function(input, output, session, parent_session) {
     req(input$reference_file, input$ref_ids_file, input$validation_file)
     shinyjs::disable("download_poly_all")
     output$status <- renderText("Running estimation...")
+
+    # Clear the previous results, so a run that stops (e.g. a Ploidy that does
+    #   not match the genotypes) does not leave them in the table and the plot
+    poly_items$prediction        <- NULL
+    poly_items$r2                <- NULL
+    poly_items$pred_results      <- NULL
+    poly_items$pred_results_long <- NULL
+    poly_items$id_order          <- NULL
+    result_data(NULL)
     
     tryCatch({
       # .ped allele letters can only be coded consistently against another .ped,
@@ -417,8 +427,11 @@ mod_polybreedtools_server <- function(input, output, session, parent_session) {
         stop("Upload the .map file for the validation .ped.")
       }
 
+      # The Ploidy must match the reference genotypes: for a dosage table, no
+      #   dosage above it and some dosage reaching it (the reference panel
+      #   defines the coding)
       reference <- reference_input()
-      check_upload_ploidy(reference, input$reference_file, input$ploidy)
+      check_upload_ploidy(reference, input$reference_file, input$ploidy, what = "reference genotypes")
       reference <- dplyr::distinct(reference, ID, .keep_all = TRUE)
       reference <- tibble::column_to_rownames(reference, "ID")
 
@@ -438,9 +451,12 @@ mod_polybreedtools_server <- function(input, output, session, parent_session) {
       }
       ids_missing <- setdiff(unlist(ref_ids, use.names = FALSE), rownames(reference))
 
-      # Validation .ped is coded with the reference's counted allele per marker
+      # Validation .ped is coded with the reference's counted allele per marker;
+      #   validation dosages must not go above the Ploidy, but need not reach it
+      #   (a few samples may have no homozygote)
       validation_raw <- validation_input()
-      check_upload_ploidy(validation_raw, input$validation_file, input$ploidy)
+      check_upload_ploidy(validation_raw, input$validation_file, input$ploidy,
+                          what = "validation genotypes", reach = FALSE)
 
       # Markers are matched by name, so the two files must share some
       shared_markers <- intersect(setdiff(names(reference), "ID"),

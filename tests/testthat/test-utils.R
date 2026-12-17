@@ -93,7 +93,7 @@ test_that("a PLINK .ped is diploid, and without a .map its markers are named by 
 
 #### Ploidy checks ####
 
-test_that("check_upload_ploidy() checks a .ped and a VCF at the run and accepts any ploidy for text", {
+test_that("check_upload_ploidy() checks a .ped and a VCF by their format and a dosage table by its dosages", {
   vcf_geno <- read_genotype_upload(upload_text(tetra_vcf_lines, "t.vcf"), ploidy = NULL)
   expect_invisible(check_upload_ploidy(vcf_geno, list(name = "t.vcf"), 4))
   expect_identical(check_upload_ploidy(vcf_geno, list(name = "t.vcf"), 4), TRUE)
@@ -101,8 +101,88 @@ test_that("check_upload_ploidy() checks a .ped and a VCF at the run and accepts 
   expect_error(check_upload_ploidy(data.frame(id = "a"), list(name = "g.ped"), 4),
                "PLINK .ped files are diploid; set Ploidy to 2.", fixed = TRUE)
   expect_identical(check_upload_ploidy(data.frame(id = "a"), list(name = "g.ped"), 2), TRUE)
-  expect_identical(check_upload_ploidy(data.frame(id = "a"), list(name = "g.txt"), 6), TRUE)
+  expect_identical(check_upload_ploidy(data.frame(id = "a"), list(name = "g.txt"), 6), TRUE)   # no call
   expect_identical(check_upload_ploidy(data.frame(id = "a"), list(name = "g.vcf"), 2), TRUE)   # ploidy unknown
+
+  # a dosage table carries no ploidy, so its dosages must fit the Ploidy
+  tetra <- data.frame(ID = c("a", "b"), m1 = c(0L, 4L), m2 = c(3L, NA))
+  txt   <- list(name = "g.txt")
+  expect_identical(check_upload_ploidy(tetra, txt, 4), TRUE)
+  expect_identical(check_upload_ploidy(tetra, list(name = "g.CSV"), 4), TRUE)
+  expect_error(check_upload_ploidy(tetra, txt, 2),
+               paste("The genotypes look tetraploid (ploidy 4): their dosages go up to 4,",
+                     "but Ploidy is set to 2. Set Ploidy to 4 and run again."), fixed = TRUE)
+  expect_error(check_upload_ploidy(tetra, txt, 6, what = "reference genotypes"),
+               paste("The reference genotypes look tetraploid (ploidy 4): their highest dosage is 4,",
+                     "but Ploidy is set to 6. Set Ploidy to 4 and run again."), fixed = TRUE)
+  expect_identical(check_upload_ploidy(tetra, txt, 6, reach = FALSE), TRUE)   # need not reach it
+  expect_error(check_upload_ploidy(tetra, txt, 2, reach = FALSE), "Set Ploidy to 4", fixed = TRUE)
+
+  # the Ploidy box must hold a whole number, whatever the file
+  for (bad in list(NA, NULL, 2.5, 0, -2, Inf, "two")) {
+    expect_error(check_upload_ploidy(vcf_geno, list(name = "t.vcf"), bad),
+                 "Ploidy must be a whole number (2 = diploid, 4 = tetraploid, ...).", fixed = TRUE)
+  }
+})
+
+test_that("check_ploidy_value() gives the Ploidy as an integer or stops", {
+  expect_identical(check_ploidy_value(4), 4L)
+  expect_identical(check_ploidy_value(1L), 1L)
+  expect_identical(check_ploidy_value("6"), 6L)
+  expect_identical(check_ploidy_value(4.0), 4L)
+  for (bad in list(NA, NA_integer_, NULL, numeric(0), c(2, 4), 2.5, 0, -2, Inf, "two")) {
+    expect_error(check_ploidy_value(bad), "Ploidy must be a whole number (2 = diploid, 4 = tetraploid, ...).",
+                 fixed = TRUE)
+  }
+})
+
+test_that("dosage_range() gives the lowest and highest dosage of a genotype table", {
+  expect_identical(dosage_range(data.frame(ID = c("a", "b"), m1 = c(0L, 4L), m2 = c(NA, 2L))), c(0, 4))
+  expect_identical(dosage_range(data.frame(id = c("9", "10"), m1 = c(1L, 2L))), c(1, 2))   # numeric ids skipped
+  expect_identical(dosage_range(data.frame(sample = 99L, m1 = 3L)), c(3, 3))   # no id column: the first one
+  expect_identical(dosage_range(data.frame(id = "a", m1 = "x", m2 = 1.5)), c(1.5, 1.5))   # text is missing
+  expect_identical(dosage_range(data.frame(id = "a", m1 = -9L, m2 = 2L)), c(-9, 2))
+  expect_identical(dosage_range(data.frame(id = c("a", "b"), m1 = c(NA, NA))), c(Inf, -Inf))
+  expect_identical(dosage_range(data.frame(id = "a")), c(Inf, -Inf))
+  expect_identical(dosage_range(data.table::data.table(id = "a", m1 = 2L)), c(2, 2))
+})
+
+test_that("check_dosage_ploidy() stops when the dosages do not fit the Ploidy, and names the right one", {
+  expect_invisible(check_dosage_ploidy(c(0, 4), 4))
+  expect_identical(check_dosage_ploidy(c(0, 4), 4), TRUE)
+  expect_identical(check_dosage_ploidy(c(1, 4), "4"), TRUE)
+
+  # a Ploidy set too low: a dosage above it
+  expect_error(check_dosage_ploidy(c(0, 4), 2),
+               paste("The genotypes look tetraploid (ploidy 4): their dosages go up to 4,",
+                     "but Ploidy is set to 2. Set Ploidy to 4 and run again."), fixed = TRUE)
+  expect_error(check_dosage_ploidy(c(0, 3), 2), "The genotypes look triploid (ploidy 3)", fixed = TRUE)
+  expect_error(check_dosage_ploidy(c(0, 6), 4, what = "validation genotypes", reach = FALSE),
+               paste("The validation genotypes look hexaploid (ploidy 6): their dosages go up to 6,",
+                     "but Ploidy is set to 4. Set Ploidy to 6 and run again."), fixed = TRUE)
+  expect_error(check_dosage_ploidy(c(0, 4.2), 4), "their dosages go up to 4.2, but Ploidy is set to 4. Set Ploidy to 5",
+               fixed = TRUE)
+
+  # a Ploidy set too high: no dosage reaches it
+  for (p in c(6, 8)) {
+    expect_error(check_dosage_ploidy(c(0, 4), p),
+                 paste0("The genotypes look tetraploid (ploidy 4): their highest dosage is 4, but Ploidy is set to ",
+                        p, ". Set Ploidy to 4 and run again."), fixed = TRUE)
+  }
+  expect_error(check_dosage_ploidy(c(0, 2), 4), "The genotypes look diploid (ploidy 2): their highest dosage is 2",
+               fixed = TRUE)
+  expect_identical(check_dosage_ploidy(c(0, 2), 4, reach = FALSE), TRUE)
+  expect_identical(check_dosage_ploidy(c(0.02, 3.7), 4), TRUE)   # expected dosages: 3.7 rounds to 4
+  expect_error(check_dosage_ploidy(c(0, 3.2), 4), "their highest dosage is 3.2, but Ploidy is set to 4. Set Ploidy to 3",
+               fixed = TRUE)
+
+  # missing calls coded as numbers, no calls, and calls without allele B
+  expect_error(check_dosage_ploidy(c(-9, 2), 2),
+               "The genotypes have dosages below 0 (lowest -9). Dosages go from 0 to the ploidy; code missing calls as NA.",
+               fixed = TRUE)
+  expect_identical(check_dosage_ploidy(c(Inf, -Inf), 4), TRUE)
+  expect_identical(check_dosage_ploidy(c(0, 0), 4), TRUE)
+  expect_error(check_dosage_ploidy(c(0, 2), NA), "Ploidy must be a whole number", fixed = TRUE)
 })
 
 test_that("check_vcf_ploidy() names the ploidy of the file and the one to select", {
